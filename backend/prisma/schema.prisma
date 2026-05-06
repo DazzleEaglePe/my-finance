@@ -1,0 +1,201 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============ AUTH & USERS ============
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  avatarUrl    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  ownedWorkspaces      Workspace[]            @relation("WorkspaceOwner")
+  memberships          WorkspaceMember[]
+  invitationsCreated   WorkspaceInvitation[]  @relation("InvitationCreator")
+  categories           Category[]
+  transactions         Transaction[]          @relation("TransactionOwner")
+  responsibleFor       Transaction[]          @relation("TransactionResponsible")
+  paymentsRegistered   Payment[]              @relation("PaymentRegistrar")
+  refreshTokens        RefreshToken[]
+  passwordResetOtps    PasswordResetOtp[]
+  pushTokens           PushToken[]
+
+  @@index([email])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model PasswordResetOtp {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String    // hash del OTP (no plaintext)
+  expiresAt DateTime  // 10 min desde creación
+  usedAt    DateTime?
+  attempts  Int       @default(0)
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model PushToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  platform  String   // 'ios' | 'android'
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ============ WORKSPACES ============
+
+model Workspace {
+  id        String   @id @default(cuid())
+  name      String
+  ownerId   String
+  owner     User     @relation("WorkspaceOwner", fields: [ownerId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members      WorkspaceMember[]
+  invitations  WorkspaceInvitation[]
+  transactions Transaction[]
+
+  @@index([ownerId])
+}
+
+enum WorkspaceRole {
+  OWNER
+  MEMBER
+}
+
+model WorkspaceMember {
+  workspaceId String
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        WorkspaceRole @default(MEMBER)
+  joinedAt    DateTime      @default(now())
+
+  @@id([workspaceId, userId])
+  @@index([userId])
+}
+
+model WorkspaceInvitation {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  token       String    @unique // string aleatorio largo
+  createdById String
+  createdBy   User      @relation("InvitationCreator", fields: [createdById], references: [id])
+  expiresAt   DateTime  // ej. 7 días
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([token])
+}
+
+// ============ CATEGORIES & TRANSACTIONS ============
+
+enum CategoryType {
+  INCOME
+  EXPENSE
+}
+
+model Category {
+  id        String       @id @default(cuid())
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  icon      String       // identificador del icono (ej. lucide name)
+  color     String       // hex
+  type      CategoryType
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  transactions Transaction[]
+
+  @@unique([userId, name, type])
+  @@index([userId])
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum TransactionNature {
+  VARIABLE
+  FIXED
+}
+
+enum SplitMode {
+  NONE
+  INDIVIDUAL
+  EQUAL
+}
+
+model Transaction {
+  id              String            @id @default(cuid())
+  ownerId         String            // creador
+  owner           User              @relation("TransactionOwner", fields: [ownerId], references: [id])
+  workspaceId     String?           // null = personal
+  workspace       Workspace?        @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  categoryId      String
+  category        Category          @relation(fields: [categoryId], references: [id])
+  type            TransactionType
+  nature          TransactionNature
+  amount          Decimal           @db.Decimal(14, 2)
+  currency        String            @default("PEN")
+  date            DateTime?         // requerido si nature = VARIABLE
+  dueDay          Int?              // 1..31, requerido si nature = FIXED
+  notes           String?
+  splitMode       SplitMode         @default(NONE)
+  responsibleId   String?           // requerido si splitMode = INDIVIDUAL
+  responsible     User?             @relation("TransactionResponsible", fields: [responsibleId], references: [id])
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  deletedAt       DateTime?         // soft delete
+
+  payments Payment[]
+
+  @@index([ownerId])
+  @@index([workspaceId])
+  @@index([categoryId])
+  @@index([date])
+}
+
+model Payment {
+  id            String      @id @default(cuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  year          Int
+  month         Int         // 1..12
+  paidAt        DateTime    @default(now())
+  paidByUserId  String
+  paidBy        User        @relation("PaymentRegistrar", fields: [paidByUserId], references: [id])
+
+  @@unique([transactionId, year, month])
+  @@index([transactionId])
+}
