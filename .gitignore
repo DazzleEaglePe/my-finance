@@ -1,0 +1,25 @@
+# ============ BACKEND (NestJS) ============
+backend/node_modules/
+backend/dist/
+backend/.env
+backend/.env.local
+backend/.env.production
+backend/generated/
+
+# ============ MOBILE (Flutter) ============
+mobile/.dart_tool/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.packages
+mobile/build/
+mobile/.idea/
+mobile/*.iml
+mobile/ios/Pods/
+mobile/ios/.symlinks/
+mobile/macos/Pods/
+mobile/macos/.symlinks/
+
+# ============ GENERAL ============
+.DS_Store
+*.log
+*.tmp
